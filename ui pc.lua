@@ -1,90 +1,114 @@
--- [[ SCRIPT NÂNG CAP TỈ LỆ UI PC CHO ĐIỆN THOẠI ]] --
+-- [[ SCRIPT FIX FOV & UI PC CHO DIEN THOAI ]] --
 
-local CoreGui = game:GetService("CoreGui")
+local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 local StarterGui = game:GetService("StarterGui")
-local UserInputService = game:GetService("UserInputService")
 local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
 
--- Bật/Thu nhỏ UI hệ thống để có giao diện như PC
-local function EnablePCView()
-	pcall(function()
-		-- Bật lại Leaderboard (Danh sách người chơi góc phải)
-		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, true)
-		-- Bật lại Chat góc trái
-		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, true)
-		-- Bật lại Emotes & Backpack
-		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, true)
-		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.EmotesMenu, true)
-	end)
+-- Lưu lại FOV mặc định của camera
+local defaultFOV = Camera.FieldOfView
+local isPCMode = false
 
-	-- Điều chỉnh tỉ lệ UI bằng UIScale trên PlayerGui / CoreGui
-	local playerGui = LocalPlayer:WaitForChild("PlayerGui")
-	
-	-- Tìm hoặc tạo UIScale
-	local uiScale = playerGui:FindFirstChild("PC_UIScale") or Instance.new("UIScale")
-	uiScale.Name = "PC_UIScale"
-	
-	-- Màn hình PC thường có tỉ lệ UI nhỏ hơn (tầm 0.65 - 0.75 so với tỉ lệ to của Mobile)
-	uiScale.Scale = 0.68
-	uiScale.Parent = playerGui
+-- Hàm ép giao diện & Góc nhìn PC
+local function ApplyPCMode(enable)
+	if enable then
+		-- 1. Mở rộng góc nhìn Camera (FOV) để tạo cảm giác màn hình PC rộng
+		Camera.FieldOfView = 85
 
-	-- Áp dụng cho tất cả ScreenGui hiện có để không bị đè nút
-	for _, gui in ipairs(playerGui:GetChildren()) do
-		if gui:IsA("ScreenGui") then
-			gui.IgnoreGuiInset = true
+		-- 2. Ép hiển thị lại Leaderboard & Chat của PC
+		task.spawn(function()
+			for i = 1, 5 do
+				pcall(function()
+					StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, true)
+					StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, true)
+					StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, true)
+					StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.EmotesMenu, true)
+					StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, true)
+				end)
+				task.wait(0.2)
+			end
+		end)
+
+		-- 3. Gắn UIScale vào từng Gui trong PlayerGui thay vì gắn tổng
+		local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+		for _, gui in ipairs(playerGui:GetChildren()) do
+			if gui:IsA("ScreenGui") and gui.Name ~= "PCToggleGui" then
+				local scale = gui:FindFirstChild("PC_Scale") or Instance.new("UIScale")
+				scale.Name = "PC_Scale"
+				scale.Scale = 0.65 -- Thu nhỏ UI theo tỉ lệ PC
+				scale.Parent = gui
+			end
+		end
+	else
+		-- Khôi phục về mặc định của Điện thoại
+		Camera.FieldOfView = defaultFOV
+
+		local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
+		if playerGui then
+			for _, gui in ipairs(playerGui:GetChildren()) do
+				if gui:IsA("ScreenGui") then
+					local scale = gui:FindFirstChild("PC_Scale")
+					if scale then
+						scale:Destroy()
+					end
+				end
+			end
 		end
 	end
 end
 
--- Tạo nút Toggle (Bật / Tắt UI PC) trên màn hình
+-- Tạo nút Bật/Tắt UI PC tương thích mọi Executor Điện thoại
 local toggleScreen = Instance.new("ScreenGui")
 toggleScreen.Name = "PCToggleGui"
 toggleScreen.ResetOnSpawn = false
 
-local guiContainer = gethui and gethui() or CoreGui
-toggleScreen.Parent = guiContainer
+local guiParent = gethui and gethui() or (game:GetService("CoreGui") or LocalPlayer:WaitForChild("PlayerGui"))
+toggleScreen.Parent = guiParent
 
 local toggleBtn = Instance.new("TextButton")
-toggleBtn.Name = "TogglePCMode"
+toggleBtn.Name = "TogglePCButton"
 toggleBtn.Parent = toggleScreen
-toggleBtn.BackgroundColor3 = Color3.fromRGB(20, 25, 35)
-toggleBtn.Position = UDim2.new(0.02, 0, 0.4, 0)
-toggleBtn.Size = UDim2.new(0, 90, 0, 35)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(25, 30, 45)
+toggleBtn.Position = UDim2.new(0.05, 0, 0.3, 0)
+toggleBtn.Size = UDim2.new(0, 100, 0, 40)
 toggleBtn.Font = Enum.Font.GothamBold
 toggleBtn.Text = "💻 UI PC: OFF"
 toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-toggleBtn.TextSize = 11
+toggleBtn.TextSize = 12
 toggleBtn.Active = true
-toggleBtn.Draggable = true -- Có thể kéo nút đi chỗ khác
+toggleBtn.Draggable = true -- Cho phép kéo thả nút bấm trên màn hình cảm ứng
 
-local corner = Instance.new("UICorner")
-corner.CornerRadius = UDim.new(0, 8)
-corner.Parent = toggleBtn
+local UICorner = Instance.new("UICorner")
+UICorner.CornerRadius = UDim.new(0, 8)
+UICorner.Parent = toggleBtn
 
-local stroke = Instance.new("UIStroke")
-stroke.Color = Color3.fromRGB(0, 170, 255)
-stroke.Thickness = 1.5
-stroke.Parent = toggleBtn
+local UIStroke = Instance.new("UIStroke")
+UIStroke.Color = Color3.fromRGB(0, 170, 255)
+UIStroke.Thickness = 2
+UIStroke.Parent = toggleBtn
 
--- Trạng thái Bật/Tắt
-local isPCMode = false
-
-toggleBtn.MouseButton1Click:Connect(function()
+-- Sự kiện click bằng Touch/Button cho điện thoại
+toggleBtn.Activated:Connect(function()
 	isPCMode = not isPCMode
 	
-	local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
-	local existingScale = playerGui and playerGui:FindFirstChild("PC_UIScale")
-
 	if isPCMode then
 		toggleBtn.Text = "💻 UI PC: ON"
-		toggleBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 80)
-		EnablePCView()
+		toggleBtn.BackgroundColor3 = Color3.fromRGB(0, 170, 90)
+		ApplyPCMode(true)
 	else
 		toggleBtn.Text = "💻 UI PC: OFF"
-		toggleBtn.BackgroundColor3 = Color3.fromRGB(20, 25, 35)
-		if existingScale then
-			existingScale.Scale = 1 -- Trở về tỉ lệ Mobile mặc định
+		toggleBtn.BackgroundColor3 = Color3.fromRGB(25, 30, 45)
+		ApplyPCMode(false)
+	end
+end)
+
+-- Giữ FOV PC không bị game tự động reset
+Workspace.Changed:Connect(function(property)
+	if property == "CurrentCamera" then
+		Camera = Workspace.CurrentCamera
+		if isPCMode then
+			Camera.FieldOfView = 85
 		end
 	end
 end)
